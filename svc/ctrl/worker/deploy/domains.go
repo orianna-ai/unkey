@@ -2,11 +2,9 @@ package deploy
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"regexp"
 	"strings"
 
-	ctrlv1 "github.com/unkeyed/unkey/gen/proto/ctrl/v1"
 	"github.com/unkeyed/unkey/pkg/db"
 )
 
@@ -28,7 +26,7 @@ type newDomain struct {
 //
 // 1. Per-commit domain: `<prefix>-git-<sha>-<workspace>.<apex>`
 //   - Never reassigned, provides stable URL for specific commit
-//   - For CLI uploads, adds random suffix to prevent collisions
+//   - For CLI uploads, appends a deployment-ID-derived suffix to prevent collisions
 //
 // 2. Per-branch domain: `<prefix>-git-<branch>-<workspace>.<apex>`
 //   - Sticky to branch, always points to latest deployment of that branch
@@ -50,7 +48,19 @@ type newDomain struct {
 // generated domains. Currently the only app slug is "default" which adds no
 // useful information to the domain and just makes URLs longer. Remove this
 // exclusion and always include appSlug once the dashboard supports renaming apps.
-func buildDomains(workspaceSlug, projectSlug, appSlug, environmentSlug, gitSha, branchName, forkOwner, apex string, source ctrlv1.SourceType, deploymentID string) []newDomain {
+//
+// `uniquifyCommitDomain` controls whether the per-commit domain gets an
+// additional suffix derived from the deployment ID. CLI uploads send the same
+// git SHA repeatedly across iterative `unkey deploy` runs, so without a suffix
+// successive deploys collide on the per-commit domain. Git-driven deploys never
+// repeat a SHA so they don't need it. Callers derive this from the deployment's
+// trigger column.
+func buildDomains(
+	workspaceSlug, projectSlug, appSlug, environmentSlug,
+	gitSha, branchName, forkOwner, apex string,
+	uniquifyCommitDomain bool,
+	deploymentID string,
+) []newDomain {
 	// Build the project-app prefix for domain names.
 	// Skip "default" app slug since it's not configurable yet and would just
 	// add noise to URLs (e.g. "myproject-default-..." vs "myproject-...").
@@ -65,12 +75,16 @@ func buildDomains(workspaceSlug, projectSlug, appSlug, environmentSlug, gitSha, 
 		prefix = prefix + "-fork-" + sluggify(forkOwner)
 	}
 
-	// Deploying via CLI often sends the same git sha, and we want to make them unique,
-	// to prevent changes from overwriting each other.
+	// Derive the uniquifier from the deployment ID rather than rand, so
+	// retries of the same workflow produce the same domain and a 4-digit
+	// collision can't happen on repeated same-SHA CLI deploys.
 	randomSuffix := ""
-	if source == ctrlv1.SourceType_SOURCE_TYPE_CLI_UPLOAD {
-		//nolint: gosec
-		randomSuffix = fmt.Sprintf("-%d", 1000+rand.IntN(9000))
+	if uniquifyCommitDomain {
+		idSuffix := sluggify(deploymentID)
+		if len(idSuffix) > 6 {
+			idSuffix = idSuffix[len(idSuffix)-6:]
+		}
+		randomSuffix = "-" + idSuffix
 	}
 
 	var domains []newDomain
