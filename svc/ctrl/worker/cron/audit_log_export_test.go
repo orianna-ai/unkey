@@ -1,4 +1,4 @@
-package auditlogexport
+package cron
 
 import (
 	"testing"
@@ -8,7 +8,7 @@ import (
 	"github.com/unkeyed/unkey/pkg/auditlog"
 )
 
-func TestBuildCHRows(t *testing.T) {
+func TestBuildAuditLogCHRows(t *testing.T) {
 	// expires_at is computed CH-side as a MATERIALIZED column reading
 	// from workspace_quota_dict; the writer no longer stamps it, so
 	// these tests don't assert on it.
@@ -39,7 +39,7 @@ func TestBuildCHRows(t *testing.T) {
 			},
 		}
 
-		rows, err := buildCHRows(events)
+		rows, err := buildAuditLogCHRows(events)
 		require.NoError(t, err)
 		require.Len(t, rows, 1, "one event = one CH row regardless of target count")
 
@@ -54,7 +54,6 @@ func TestBuildCHRows(t *testing.T) {
 		require.JSONEq(t, `{"role":"admin"}`, string(r.ActorMeta))
 		require.Equal(t, "1.2.3.4", r.RemoteIP)
 
-		// Targets stored as parallel arrays — same length, index-aligned.
 		require.Equal(t, []string{"key", "api"}, r.TargetTypes)
 		require.Equal(t, []string{"key_1", "api_1"}, r.TargetIDs)
 		require.Equal(t, []string{"foo", "myapi"}, r.TargetNames)
@@ -77,7 +76,7 @@ func TestBuildCHRows(t *testing.T) {
 				Actor:       auditlog.EventActor{Type: "system", ID: "sys"},
 			},
 		}
-		rows, err := buildCHRows(events)
+		rows, err := buildAuditLogCHRows(events)
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		require.Empty(t, rows[0].TargetTypes)
@@ -91,7 +90,7 @@ func TestBuildCHRows(t *testing.T) {
 		events := []auditlog.Event{
 			{EventID: "log_4", Time: 4_000, WorkspaceID: "ws_a", Bucket: "b", Event: "x", Description: "d", Actor: auditlog.EventActor{Type: "u", ID: "u1"}},
 		}
-		rows, err := buildCHRows(events)
+		rows, err := buildAuditLogCHRows(events)
 		require.NoError(t, err)
 		require.Equal(t, auditlog.EventSourcePlatform, rows[0].Source)
 	})
@@ -102,7 +101,7 @@ func TestBuildCHRows(t *testing.T) {
 			{EventID: "log_6", Time: 1_000, WorkspaceID: "ws_a", Bucket: "b", Event: "x", Description: "d", Actor: auditlog.EventActor{Type: "u", ID: "u1"}},
 		}
 		before := time.Now().UnixMilli()
-		rows, err := buildCHRows(events)
+		rows, err := buildAuditLogCHRows(events)
 		after := time.Now().UnixMilli()
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, rows[0].InsertedAt, before)
@@ -114,7 +113,7 @@ func TestBuildCHRows(t *testing.T) {
 		events := []auditlog.Event{
 			{EventID: "log_7", Time: 1_000, WorkspaceID: "ws_a", Bucket: "b", Event: "x", Description: "d", Actor: auditlog.EventActor{Type: "u", ID: "u1"}},
 		}
-		rows, err := buildCHRows(events)
+		rows, err := buildAuditLogCHRows(events)
 		require.NoError(t, err)
 		require.JSONEq(t, `{}`, string(rows[0].ActorMeta))
 		require.JSONEq(t, `{}`, string(rows[0].Meta))

@@ -2,11 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "keylastusedsync",
-    srcs = [
-        "partition_service.go",
-        "run_sync_handler.go",
-        "service.go",
-    ],
+    srcs = ["partition_service.go"],
     importpath = "github.com/unkeyed/unkey/svc/ctrl/worker/keylastusedsync",
     visibility = ["//visibility:public"],
     deps = [
@@ -14,7 +10,6 @@ go_library(
         "//pkg/assert",
         "//pkg/clickhouse",
         "//pkg/db",
-        "//pkg/healthcheck",
         "//pkg/logger",
         "//pkg/retry",
         "@com_github_restatedev_sdk_go//:sdk-go",
